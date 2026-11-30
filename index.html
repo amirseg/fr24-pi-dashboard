@@ -1,0 +1,397 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>FR24 Pi monitor</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><circle cx='8' cy='8' r='6' fill='%233987e5'/></svg>">
+<style>
+:root{
+  color-scheme:light;
+  --bg:#f4f3f0; --surface-1:#fcfcfb; --border:#e3e2dd; --grid:#ecebe7;
+  --text-primary:#0b0b0b; --text-secondary:#52514e; --text-muted:#7a7974;
+  --series-1:#2a78d6;
+  --good:#0ca30c; --warning:#fab219; --serious:#ec835a; --critical:#d03b3b; --nodata:#c9c8c2;
+}
+@media (prefers-color-scheme:dark){:root{
+  color-scheme:dark;
+  --bg:#111110; --surface-1:#1a1a19; --border:#2e2e2c; --grid:#262624;
+  --text-primary:#f0efec; --text-secondary:#c3c2b7; --text-muted:#8f8e86;
+  --series-1:#3987e5; --nodata:#3d3d3a;
+}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text-primary);font:14px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+  padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+main{max-width:1100px;margin:0 auto;padding:16px}
+header{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+h1{font-size:20px;margin:0;font-weight:650;letter-spacing:-.01em}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:999px;font-weight:600;font-size:13px;border:1px solid var(--border);background:var(--surface-1)}
+.dot{width:8px;height:8px;border-radius:50%}
+.spacer{flex:1}
+button,.seg button{font:inherit;color:var(--text-primary);background:var(--surface-1);border:1px solid var(--border);border-radius:8px;padding:6px 12px;cursor:pointer}
+.seg{display:inline-flex;border:1px solid var(--border);border-radius:8px;overflow:hidden}
+.seg button{border:0;border-radius:0;border-right:1px solid var(--border)}
+.seg button:last-child{border-right:0}
+.seg button[aria-pressed=true]{background:var(--text-primary);color:var(--surface-1)}
+.card{background:var(--surface-1);border:1px solid var(--border);border-radius:12px;padding:14px;margin-bottom:14px}
+.card h2{font-size:13px;font-weight:600;color:var(--text-secondary);margin:0 0 10px;text-transform:uppercase;letter-spacing:.04em}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px}
+.tile{background:var(--surface-1);border:1px solid var(--border);border-radius:12px;padding:12px}
+.tile .k{font-size:12px;color:var(--text-secondary)}
+.tile .v{font-size:22px;font-weight:650;font-variant-numeric:tabular-nums;margin-top:2px}
+.tile .s{font-size:12px;color:var(--text-muted)}
+.lane-row{display:grid;grid-template-columns:var(--lname,92px) 1fr var(--lpct,56px);align-items:center;gap:8px;margin:6px 0}
+.lane-row .name{color:var(--text-secondary);font-size:13px}
+.lane-row .pct{text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
+svg{display:block;width:100%;overflow:visible}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--text-secondary);margin-top:8px}
+.legend span{display:inline-flex;align-items:center;gap:5px}
+.sw{width:12px;height:8px;border-radius:2px;display:inline-block}
+.charts{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:14px}
+.chart h3{font-size:13px;margin:0 0 2px;font-weight:600}
+.chart .sub{font-size:12px;color:var(--text-muted);margin-bottom:6px}
+.chart .now{float:right;font-weight:650;font-variant-numeric:tabular-nums}
+.axis{fill:var(--text-muted);font-size:10px}
+#readout{position:fixed;pointer-events:none;z-index:9;background:var(--surface-1);border:1px solid var(--border);border-radius:10px;padding:8px 10px;
+  box-shadow:0 6px 24px rgba(0,0,0,.18);font-size:12px;min-width:180px;display:none}
+#readout .t{color:var(--text-secondary);margin-bottom:4px}
+#readout .r{display:flex;justify-content:space-between;gap:12px}
+#readout .r b{font-variant-numeric:tabular-nums}
+#readout .r span{color:var(--text-secondary)}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{text-align:left;padding:7px 6px;border-bottom:1px solid var(--grid);vertical-align:top}
+th{color:var(--text-secondary);font-weight:600;font-size:12px}
+td.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+.badge{display:inline-flex;align-items:center;gap:5px;font-weight:600}
+.muted{color:var(--text-muted)}
+#login{max-width:360px;margin:18vh auto;text-align:center}
+#login p{color:var(--text-secondary)}
+#login label{display:block;text-align:left;font-size:12px;color:var(--text-secondary);margin:10px 0}
+#login input{display:block;width:100%;margin-top:4px;font:inherit;font-size:16px;padding:9px 10px;border-radius:8px;border:1px solid var(--border);background:var(--surface-1);color:var(--text-primary)}
+.hidden{display:none!important}
+@media (max-width:520px){:root{--lname:74px;--lpct:42px} main{padding:12px} .tile .v{font-size:19px}}
+.err{color:var(--critical)}
+</style>
+</head>
+<body>
+<form id="login" class="hidden" autocomplete="off">
+  <h1>FR24 Pi monitor</h1>
+  <p>Private dashboard. The data lives in a private GitHub repo; enter it and a read-only token. They're kept only in this browser.</p>
+  <label>Data repo<input id="repo" placeholder="owner/repo" required spellcheck="false" autocapitalize="off"></label>
+  <label>GitHub token<input id="token" type="password" placeholder="github_pat_…" required spellcheck="false" autocapitalize="off"></label>
+  <button type="submit">Open dashboard</button>
+  <p id="loginerr" class="err"></p>
+</form>
+
+<main id="app" class="hidden">
+  <header>
+    <h1 id="title">T-LLSD120</h1>
+    <span class="pill" id="live"><span class="dot"></span><span>…</span></span>
+    <span class="spacer"></span>
+    <button id="signout" title="Forget the token on this device">Sign out</button>
+  </header>
+  <div class="seg" id="ranges" role="group" aria-label="Time range" style="margin-bottom:14px">
+    <button data-h="6">6h</button><button data-h="24" aria-pressed="true">24h</button><button data-h="168">7d</button><button data-h="720">30d</button>
+  </div>
+
+  <div class="tiles" id="tiles"></div>
+
+  <div class="card" style="margin-top:14px">
+    <h2>Connectivity timeline</h2>
+    <div id="lanes"></div>
+    <div class="legend">
+      <span><i class="sw" style="background:var(--good)"></i>OK</span>
+      <span><i class="sw" style="background:var(--critical)"></i>Down</span>
+      <span><i class="sw" style="background:var(--nodata)"></i>No data (Pi off / frozen)</span>
+      <span><b style="color:var(--series-1)">S</b> scheduled restart</span><span><b style="color:var(--warning)">W</b> watchdog restart</span><span><b style="color:var(--critical)">!</b> unexpected restart</span><span><b>M</b> manual restart</span>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>In this range</h2>
+    <div class="tiles" id="totals"></div>
+  </div>
+
+  <div class="charts" id="charts"></div>
+
+  <div class="card" style="margin-top:14px">
+    <h2>Events</h2>
+    <table><thead><tr><th>When</th><th>What</th><th>Duration / detail</th></tr></thead><tbody id="events"></tbody></table>
+  </div>
+  <p class="muted" id="foot"></p>
+</main>
+<div id="readout"></div>
+
+<script type="module">
+const $ = id => document.getElementById(id);
+const el = (tag, props = {}, ...kids) => { const e = document.createElement(tag); Object.assign(e, props); kids.forEach(k => e.append(k)); return e; };
+const SVGNS = "http://www.w3.org/2000/svg";
+const sv = (tag, attrs = {}) => { const e = document.createElementNS(SVGNS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); return e; };
+
+// ---- data source: private GitHub repo via the REST API (token kept in localStorage only)
+let cred = JSON.parse(localStorage.getItem("pimon") || "null");
+async function gh(path, { cacheable = false } = {}) {
+  const url = `https://api.github.com/repos/${cred.repo}/contents/${path}`;
+  const cache = cacheable && "caches" in self ? await caches.open("pimon-days") : null;
+  if (cache) { const hit = await cache.match(url); if (hit) return hit.text(); }
+  const r = await fetch(url, { cache: "no-store", headers: { Authorization: `Bearer ${cred.token}`, Accept: "application/vnd.github.raw+json", "X-GitHub-Api-Version": "2022-11-28" } });
+  if (r.status === 404) return null;
+  if (r.status === 401 || r.status === 403) throw Object.assign(new Error("auth"), { status: r.status });
+  if (!r.ok) throw new Error(`GitHub ${r.status}`);
+  const text = await r.text();
+  if (cache) await cache.put(url, new Response(text));
+  return text;
+}
+$("login").onsubmit = async e => {
+  e.preventDefault();
+  cred = { repo: $("repo").value.trim().replace(/^https:\/\/github.com\//, "").replace(/\/$/, ""), token: $("token").value.trim() };
+  $("loginerr").textContent = "Checking…";
+  try { if (await gh("status.json") == null) throw new Error("Can't find that repo with this token. Check the repo name and that the token has access to it."); localStorage.setItem("pimon", JSON.stringify(cred)); $("loginerr").textContent = ""; start(); }
+  catch (err) { $("loginerr").textContent = err.status ? "That token can't read this repo. It needs read access to its Contents." : err.message; cred = null; }
+};
+$("signout").onclick = async () => { localStorage.removeItem("pimon"); if ("caches" in self) await caches.delete("pimon-days"); location.reload(); };
+
+let rangeH = 24, days = new Map(), events = [], statusDoc = null, timer = null, loadErr = "";
+document.querySelectorAll("#ranges button").forEach(b => b.onclick = () => {
+  document.querySelectorAll("#ranges button").forEach(x => x.setAttribute("aria-pressed", x === b));
+  rangeH = +b.dataset.h; load();
+});
+
+function start() {
+  $("login").classList.add("hidden"); $("app").classList.remove("hidden");
+  load(); clearInterval(timer); timer = setInterval(load, 120000);
+}
+if (cred) start(); else $("login").classList.remove("hidden");
+
+const dayKey = t => new Date(t * 1000).toISOString().slice(0, 10);
+let loading = false;
+async function load() {
+  if (loading) return; loading = true;
+  try {
+    const now = Date.now() / 1000, since = now - rangeH * 3600 - 600;
+    const today = dayKey(now), yesterday = dayKey(now - 86400);
+    const want = []; for (let t = since; t < now + 86400; t += 86400) { const k = dayKey(t); if (k <= today && !want.includes(k)) want.push(k); }
+    const [st, ev, ...txts] = await Promise.all([gh("status.json"), gh("events.jsonl"),
+      ...want.map(k => gh(`samples/${k}.jsonl`, { cacheable: k < yesterday }))]);   // finished days are cached on the device
+    statusDoc = st ? JSON.parse(st) : null;
+    events = (ev || "").split("\n").filter(Boolean).map(l => JSON.parse(l)).sort((a, b) => a.t - b.t);
+    want.forEach((k, i) => { if (txts[i] != null) days.set(k, txts[i].split("\n").filter(Boolean).map(l => JSON.parse(l))); });
+    loadErr = "";
+  } catch (e) {
+    if (e.status) { localStorage.removeItem("pimon"); location.reload(); return; }
+    loadErr = "Couldn't refresh: " + e.message;
+  } finally { loading = false; }
+  render();
+}
+
+// ------------------------------------------------------------ helpers
+const fmtT = t => new Date(t * 1000).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+const fmtHM = t => new Date(t * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+const fmtDur = s => { s = Math.round(s); if (s < 90) return s + "s"; const m = Math.round(s / 60); if (m < 90) return m + " min"; const h = Math.floor(m / 60); return h < 48 ? `${h}h ${m % 60}m` : `${Math.floor(h / 24)}d ${h % 24}h`; };
+const fmtN = n => n == null ? "–" : n >= 10000 ? (n / 1000).toFixed(n >= 1e5 ? 0 : 1) + "k" : String(Math.round(n));
+const GAP = 150; // seconds without a sample = Pi not running
+
+const LANES = [
+  { key: "pi", name: "Pi running", ok: s => true },
+  { key: "wifi", name: "WiFi", ok: s => s.wl === 1 && s.gw === 1 },
+  { key: "inet", name: "Internet", ok: s => s.in === 1 },
+  { key: "fr24", name: "FR24 feed", ok: s => s.fs === "connected" },
+];
+const KIND = { scheduled: ["S", "var(--series-1)", "Scheduled restart"], watchdog: ["W", "var(--warning)", "Watchdog restart"],
+  unexpected: ["!", "var(--critical)", "Unexpected restart (power loss / freeze)"], manual: ["M", "var(--text-primary)", "Manual restart"], "first-run": ["·", "var(--text-muted)", "Monitoring started"] };
+
+function segments(samples, lane, t0, t1) {
+  // returns [{a,b,state}] state: 1 ok, 0 down, -1 no data
+  const out = []; let cur = null;
+  const push = (a, b, st) => { if (b <= a) return; if (cur && cur.state === st && Math.abs(cur.b - a) < 1) cur.b = b; else { cur = { a, b, state: st }; out.push(cur); } };
+  let prevEnd = t0;
+  for (let i = 0; i < samples.length; i++) {
+    const s = samples[i], nx = samples[i + 1];
+    const a = Math.max(s.t, t0), end = Math.min(nx && nx.t - s.t <= GAP ? nx.t : s.t + 60, t1);
+    if (a > prevEnd + 1) push(prevEnd, a, -1);
+    if (end > a) push(a, end, lane.ok(s) ? 1 : 0);
+    prevEnd = Math.max(prevEnd, end);
+  }
+  if (prevEnd < t1 - 90) push(prevEnd, t1, -1);
+  return out;
+}
+
+// ------------------------------------------------------------ render
+let renderQueued = false;
+function render() { if (!renderQueued) { renderQueued = true; requestAnimationFrame(() => { renderQueued = false; draw(); }); } }
+
+let view = null; // shared x-scale for crosshair
+function draw() {
+  const now = Date.now() / 1000, t1 = now, t0 = now - rangeH * 3600;
+  const all = [...days.values()].flat().sort((a, b) => a.t - b.t);
+  const S = all.filter(s => s.t >= t0 - 120);
+  const last = statusDoc?.latest ?? all[all.length - 1];
+  const age = statusDoc ? now - statusDoc.t : Infinity;
+
+  // live pill
+  const online = age < 12 * 60;   // Pi pushes every 5 min
+  const pill = $("live"); pill.replaceChildren();
+  pill.append(el("span", { className: "dot" }), el("span", { textContent: online ? "Reporting" : loadErr ? "Can't reach GitHub" : statusDoc ? `Silent for ${fmtDur(age)}` : "No data yet" }));
+  pill.firstChild.style.background = online ? "var(--good)" : "var(--critical)";
+
+  // tiles (current state)
+  const lastBoot = [...events].reverse().find(e => e.type === "boot");
+  const feedOk = last?.fs === "connected";
+  const tiles = [
+    ["FR24 feed", !last ? "–" : feedOk ? "Connected" : "Not connected", !last || online ? "" : "as of the last report"],
+    ["WiFi signal", last?.ws != null ? `${last.ws} dBm` : "–", last ? (last.gw ? "router reachable" : "router unreachable") : ""],
+    ["Internet", last?.in ? `${last.ms} ms` : "down", "ping 1.1.1.1"],
+    ["Uptime", last ? fmtDur(last.up) : "–", lastBoot ? `${(KIND[lastBoot.kind] || [, , lastBoot.kind])[2]}` : ""],
+    ["Last report", statusDoc ? fmtHM(statusDoc.t) : "–", statusDoc ? `${fmtDur(age)} ago` : ""],
+  ];
+  $("tiles").replaceChildren(...tiles.map(([k, v, s]) => el("div", { className: "tile" }, el("div", { className: "k", textContent: k }), el("div", { className: "v", textContent: String(v) }), el("div", { className: "s", textContent: s }))));
+  if (last) {   // status dot beside the FR24 text (grey when the Pi has gone silent)
+    const dot = el("span", { className: "dot" });
+    dot.style.cssText = `display:inline-block;margin-right:8px;vertical-align:middle;background:${!online ? "var(--nodata)" : feedOk ? "var(--good)" : "var(--critical)"}`;
+    $("tiles").children[0].querySelector(".v").prepend(dot);
+  }
+
+  // lanes
+  const narrow = innerWidth <= 520;
+  const W = Math.max(120, $("lanes").clientWidth - (narrow ? 74 + 42 : 92 + 56) - 16);
+  view = { t0, t1, W };
+  const x = t => (t - t0) / (t1 - t0) * W;
+  const covered = S.length ? Math.max(t0, S[0].t) : t1;
+  const lanesEl = $("lanes"); lanesEl.replaceChildren();
+  const outages = [];
+  LANES.forEach(lane => {
+    const segs = segments(S, lane, t0, t1);
+    const svg = sv("svg", { viewBox: `0 0 ${W} 18`, height: 18, preserveAspectRatio: "none" });
+    svg.append(sv("rect", { x: 0, y: 2, width: W, height: 14, rx: 4, fill: "var(--nodata)" }));
+    let okT = 0, tot = 0;
+    segs.forEach(g => {
+      const fill = g.state === 1 ? "var(--good)" : g.state === 0 ? "var(--critical)" : "var(--nodata)";
+      if (g.state !== -1) svg.append(sv("rect", { x: x(g.a), y: 2, width: Math.max(1, x(g.b) - x(g.a)), height: 14, fill }));
+      if (g.a >= covered - 1) { tot += g.b - g.a; if (g.state === 1) okT += g.b - g.a; }
+      const bad = lane.key === "pi" ? g.state === -1 && g.a >= covered : g.state === 0;
+      if (bad && g.b - g.a >= 120) outages.push({ t: g.a, lane: lane.name, dur: g.b - g.a, ongoing: g.b >= t1 - 90 });
+    });
+    const pct = tot ? (100 * okT / tot) : null;
+    lanesEl.append(el("div", { className: "lane-row" }, el("div", { className: "name", textContent: lane.name }), svg,
+      el("div", { className: "pct", textContent: pct == null ? "–" : pct.toFixed(pct > 99.5 && pct < 100 ? 1 : 0) + "%" })));
+  });
+  const rs = sv("svg", { viewBox: `0 0 ${W} 18`, height: 18 });
+  rs.append(sv("line", { x1: 0, x2: W, y1: 9, y2: 9, stroke: "var(--grid)", "stroke-width": 1 }));
+  const bootsIn = events.filter(e => e.type === "boot" && e.t >= t0 && e.kind !== "first-run");
+  bootsIn.forEach(e => {
+    const [c, col, label] = KIND[e.kind] || ["?", "var(--text-primary)", e.kind];
+    const g = sv("g"); const ttl = sv("title"); ttl.textContent = `${label} · ${fmtT(e.t)}`; g.append(ttl);
+    g.append(sv("circle", { cx: x(e.t), cy: 9, r: 7, fill: col, stroke: "var(--surface-1)", "stroke-width": 2 }));
+    const tx = sv("text", { x: x(e.t), y: 12.5, "text-anchor": "middle", "font-size": 10, "font-weight": 800, fill: "var(--surface-1)" });
+    tx.textContent = c; g.append(tx); rs.append(g);
+  });
+  lanesEl.append(el("div", { className: "lane-row" }, el("div", { className: "name", textContent: "Restarts" }), rs, el("div", { className: "pct", textContent: String(bootsIn.length) })));
+  const axis = sv("svg", { viewBox: `0 0 ${W} 14`, height: 14 });
+  const NT = W < 300 ? 2 : 4;
+  for (let i = 0; i <= NT; i++) { const tt = t0 + (t1 - t0) * i / NT; const a = sv("text", { x: x(tt), y: 11, class: "axis", "text-anchor": i === 0 ? "start" : i === NT ? "end" : "middle" }); a.textContent = rangeH > 24 ? fmtT(tt) : fmtHM(tt); axis.append(a); }
+  lanesEl.append(el("div", { className: "lane-row" }, el("div"), axis, el("div")));
+
+  // totals
+  const boots = events.filter(e => e.type === "boot" && e.t >= t0);
+  const cnt = k => boots.filter(b => b.kind === k).length;
+  const totals = [
+    ["Restarts", boots.filter(b => b.kind !== "first-run").length, `${cnt("scheduled")} scheduled · ${cnt("watchdog")} watchdog · ${cnt("unexpected")} unexpected`],
+    ["Outages ≥ 2 min", outages.length, outages.length ? `longest ${fmtDur(Math.max(...outages.map(o => o.dur)))}` : ""],
+  ];
+  $("totals").replaceChildren(...totals.map(([k, v, s]) => el("div", { className: "tile" }, el("div", { className: "k", textContent: k }), el("div", { className: "v", textContent: String(v) }), el("div", { className: "s", textContent: s }))));
+
+  // charts
+  const series = [
+    { k: "ws", name: "WiFi signal", unit: " dBm", sub: "Higher (closer to 0) is better" },
+    { k: "ms", name: "Internet latency", unit: " ms", sub: "Ping to 1.1.1.1" },
+  ];
+  const nb = Math.min(240, Math.max(30, Math.round(W / 3)));
+  const bw = (t1 - t0) / nb;
+  const buckets = Array.from({ length: nb }, (_, i) => ({ t: t0 + (i + .5) * bw, n: 0, sum: {}, cnt: {} }));
+  S.forEach(s => { const i = Math.floor((s.t - t0) / bw); if (i < 0 || i >= nb) return; const b = buckets[i]; b.n++;
+    series.forEach(({ k }) => { if (s[k] != null) { b.sum[k] = (b.sum[k] || 0) + s[k]; b.cnt[k] = (b.cnt[k] || 0) + 1; } }); });
+  view.buckets = buckets; view.series = series;
+  const H = 110, padT = 6, padB = 16;
+  $("charts").replaceChildren(...series.map(sr => {
+    const vals = buckets.map(b => b.cnt[sr.k] ? b.sum[sr.k] / b.cnt[sr.k] : null);
+    const fin = vals.filter(v => v != null);
+    let lo = Math.min(...fin), hi = Math.max(...fin);
+    if (!fin.length) { lo = 0; hi = 1; }
+    if (sr.k !== "ws") lo = 0;
+    if (hi === lo) hi = lo + 1;
+    const pad = (hi - lo) * .08; if (sr.k === "ws") { lo -= pad; } hi += pad;
+    const y = v => padT + (1 - (v - lo) / (hi - lo)) * (H - padT - padB);
+    const CW = 600, cx = t => (t - t0) / (t1 - t0) * CW;
+    const svg = sv("svg", { viewBox: `0 0 ${CW} ${H}`, height: H, preserveAspectRatio: "none" });
+    [lo, (lo + hi) / 2, hi].forEach(g => svg.append(sv("line", { x1: 0, x2: CW, y1: y(g), y2: y(g), stroke: "var(--grid)", "stroke-width": 1, "vector-effect": "non-scaling-stroke" })));
+    let d = "", pen = false;
+    vals.forEach((v, i) => { if (v == null) { pen = false; return; } d += (pen ? "L" : "M") + cx(buckets[i].t).toFixed(1) + "," + y(v).toFixed(1); pen = true; });
+    svg.append(sv("path", { d, fill: "none", stroke: "var(--series-1)", "stroke-width": 2, "stroke-linejoin": "round", "vector-effect": "non-scaling-stroke" }));
+    svg.append(sv("line", { class: "xh", x1: -10, x2: -10, y1: 0, y2: H - padB, stroke: "var(--text-secondary)", "stroke-width": 1, "vector-effect": "non-scaling-stroke" }));
+    const wrap = el("div", { className: "card chart" });
+    const nowV = last?.[sr.k];
+    wrap.append(el("h3", {}, el("span", { className: "now", textContent: nowV != null ? fmtN(nowV) + sr.unit : "" }), sr.name), el("div", { className: "sub", textContent: sr.sub }));
+    const holder = el("div", { style: "position:relative" });
+    holder.append(svg);
+    const yl = el("div", { className: "axis", style: "position:absolute;left:2px;top:0;font-size:10px;color:var(--text-muted)", textContent: fmtN(hi - pad) });
+    const yl0 = el("div", { className: "axis", style: "position:absolute;left:2px;bottom:16px;font-size:10px;color:var(--text-muted)", textContent: fmtN(lo) });
+    holder.append(yl, yl0);
+    wrap.append(holder);
+    holder.addEventListener("pointermove", e => hover(e, holder));
+    holder.addEventListener("pointerleave", unhover);
+    return wrap;
+  }));
+
+  // events table: restarts + watchdog actions + outages
+  const rows = [];
+  events.filter(e => e.t >= t0).forEach(e => {
+    if (e.type === "boot") {
+      const [c, col, label] = KIND[e.kind] || ["?", "var(--text-primary)", e.kind];
+      const down = e.prev_last ? e.t - e.prev_last : null;
+      rows.push({ t: e.t, what: label, col, icon: c, detail: (down != null && down > 0 ? `down ~${fmtDur(down)}` : "") + (e.detail && e.kind === "watchdog" ? ` · ${e.detail}` : "") });
+    } else if (e.type === "watchdog") rows.push({ t: e.t, what: "Watchdog action", col: "var(--warning)", icon: "W", detail: e.msg });
+  });
+  const ORDER = ["WiFi", "Internet", "FR24 feed"];
+  const net = outages.filter(o => o.lane !== "Pi running").sort((a, b) => ORDER.indexOf(a.lane) - ORDER.indexOf(b.lane));
+  const shown = [];
+  net.forEach(o => {
+    const parent = shown.find(p => ORDER.indexOf(p.lane) < ORDER.indexOf(o.lane) && o.t >= p.t - 90 && o.t + o.dur <= p.t + p.dur + 180);
+    if (parent) (parent.also ??= []).push(o.lane); else shown.push(o);
+  });
+  shown.forEach(o => rows.push({ t: o.t, what: `${o.lane} down`, col: "var(--critical)", icon: "●", detail: (o.ongoing ? "ongoing · " : "") + fmtDur(o.dur) + (o.also ? ` · also cut ${o.also.join(" + ")}` : "") }));
+  outages.filter(o => o.lane === "Pi running").forEach(o => rows.push({ t: o.t, what: "No data from Pi", col: "var(--nodata)", icon: "●", detail: (o.ongoing ? "ongoing · " : "") + fmtDur(o.dur) }));
+  rows.sort((a, b) => b.t - a.t);
+  $("events").replaceChildren(...(rows.length ? rows.slice(0, 200).map(r => {
+    const badge = el("span", { className: "badge" }, el("span", { textContent: r.icon }), el("span", { textContent: r.what }));
+    badge.firstChild.style.color = r.col;
+    return el("tr", {}, el("td", { className: "num", textContent: fmtT(r.t) }), el("td", {}, badge), el("td", { textContent: r.detail }));
+  }) : [el("tr", {}, el("td", { colSpan: 3, className: "muted", textContent: "Nothing in this range." }))]));
+
+  $("foot").textContent = `${S.length} samples in range · the Pi uploads every 5 min, this page refreshes every 2 min · local time` + (loadErr ? ` · ${loadErr}` : "");
+}
+
+function hover(e, holder) {
+  if (!view?.buckets) return;
+  const r = holder.getBoundingClientRect();
+  const f = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
+  const i = Math.min(view.buckets.length - 1, Math.floor(f * view.buckets.length));
+  const b = view.buckets[i];
+  const fx = (b.t - view.t0) / (view.t1 - view.t0) * 600;
+  document.querySelectorAll(".xh").forEach(l => { l.setAttribute("x1", fx); l.setAttribute("x2", fx); });
+  const ro = $("readout"); ro.replaceChildren(el("div", { className: "t", textContent: fmtT(b.t) }));
+  if (!b.n) ro.append(el("div", { className: "muted", textContent: "No data (Pi off or frozen)" }));
+  else view.series.forEach(sr => { const v = b.cnt[sr.k] ? b.sum[sr.k] / b.cnt[sr.k] : null;
+    ro.append(el("div", { className: "r" }, el("b", { textContent: v == null ? "–" : (Number.isInteger(v) || Math.abs(v) >= 10 ? Math.round(v) : v.toFixed(1)) + sr.unit }), el("span", { textContent: sr.name }))); });
+  ro.style.display = "block";
+  const w = ro.offsetWidth, h = ro.offsetHeight;
+  ro.style.left = Math.min(innerWidth - w - 8, e.clientX + 14) + "px";
+  ro.style.top = Math.max(8, e.clientY - h - 12) + "px";
+}
+function unhover() { $("readout").style.display = "none"; document.querySelectorAll(".xh").forEach(l => { l.setAttribute("x1", -10); l.setAttribute("x2", -10); }); }
+
+addEventListener("resize", render);
+setInterval(render, 60000); // keep "x min ago" and the time axis moving
+</script>
+</body>
+</html>
